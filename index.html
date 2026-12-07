@@ -50,7 +50,7 @@
     },
     "areaServed": ["Klang", "Shah Alam", "Subang Jaya", "Petaling Jaya", "Selangor", "Kuala Lumpur", "Malaysia"],
     "knowsLanguage": ["en", "ms", "zh"],
-    "knowsAbout": ["Web design", "Copywriting", "Social media marketing", "AI WhatsApp chatbots", "Google Business Profile"],
+    "knowsAbout": ["Web design", "2D and 3D animation", "Social media marketing", "AI WhatsApp chatbots", "Google Business Profile"],
     "sameAs": ["https://www.instagram.com/Alfredwkx"]
   }
   </script>
@@ -171,6 +171,8 @@
     <!--
       THE VILLAGE: a prehistoric street of caves and huts slides sideways as you scroll, with cave people and
       dinosaurs going about their day. Each home shows one of the services done the Stone Age way.
+      Fires flicker, signs sway and the raptors on the "Reels and video" wall run (CSS). In the "2D and 3D animations"
+      cave the artist's drawing turns into a glowing 3D T-rex (main.js, search for CAVE ART).
       At the end a meteorite strikes and the whole scene crumbles down onto "Things I do".
       All the movement is in main.js (search for VILLAGE). Without JavaScript the homes sit in a row you can swipe.
     -->
@@ -183,13 +185,13 @@
           <div class="village" data-village>
             <div class="village__world" data-street-row>
               <ul class="village__row" aria-label="Services">
-                <li class="hut" style="--sx: 50%; --sy: 21%; --sr: -2deg; --sink: 0.073"><img src="hut-1.webp" width="880" height="880" alt="" loading="lazy" decoding="async"><span class="hut__sign">Web design</span></li>
-                <li class="hut" style="--sx: 36%; --sy: 22%; --sr: 3deg; --sink: 0"><img src="hut-2.webp" width="880" height="880" alt="" loading="lazy" decoding="async"><span class="hut__sign">Copywriting</span></li>
+                <li class="hut" style="--sx: 50%; --sy: 21%; --sr: -2deg; --sink: 0.073"><img src="hut-1.webp" width="880" height="880" alt="" loading="lazy" decoding="async"><span class="hut__fire" style="--fx: 73%; --fy: 79%; --fz: .55" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b></span><span class="hut__sign">Web design</span></li>
+                <li class="hut" style="--sx: 47%; --sy: 31%; --sr: 2deg; --sink: 0.05; --sf: .03"><img src="hut-6.webp" width="880" height="880" alt="" loading="lazy" decoding="async"><span class="hut__sign">Google Business Profile</span></li>
                 <li class="hut" style="--sx: 50%; --sy: 22%; --sr: -1deg; --sink: 0.066"><img src="hut-3.webp" width="880" height="880" alt="" loading="lazy" decoding="async"><span class="hut__sign">Social media</span></li>
-                <li class="hut" style="--sx: 46%; --sy: 19%; --sr: 2deg; --sink: 0.08"><img src="hut-4.webp" width="880" height="880" alt="" loading="lazy" decoding="async"><span class="hut__sign">Reels and video</span></li>
+                <li class="hut" style="--sx: 46%; --sy: 19%; --sr: 2deg; --sink: 0.08"><img src="hut-4b.webp" width="880" height="880" alt="" loading="lazy" decoding="async"><span class="hut__herd" aria-hidden="true"><i style="--p: .08; --f: 0"><b></b></i><i style="--p: .36; --f: 1"><b></b></i><i style="--p: .64; --f: 2"><b></b></i><i style="--p: .92; --f: 3"><b></b></i></span><span class="hut__fire" style="--fx: 38%; --fy: 66%; --fz: .8" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b></span><span class="hut__sign">Reels and video</span></li>
                 <li class="hut" style="--sx: 58%; --sy: 9%; --sr: -3deg; --sink: 0"><img src="hut-5.webp" width="880" height="880" alt="" loading="lazy" decoding="async"><span class="hut__sign">WhatsApp chatbots</span></li>
-                <li class="hut" style="--sx: 33%; --sy: 20%; --sr: 2deg; --sink: 0.05"><img src="hut-6.webp" width="880" height="880" alt="" loading="lazy" decoding="async"><span class="hut__sign">Google Maps</span></li>
-                <li class="hut" style="--sx: 50%; --sy: 11%; --sr: -2deg; --sink: 0.02"><img src="hut-7.webp" width="880" height="880" alt="" loading="lazy" decoding="async"><span class="hut__sign">Hosting and care</span></li>
+                <li class="hut hut--art" style="--sx: 52%; --sy: 7%; --sr: -1deg; --sink: 0.02; --sf: .03" data-cave-art><img src="hut-anim.webp" width="880" height="880" alt="" loading="lazy" decoding="async"><span class="hut__fire" style="--fx: 70%; --fy: 70%; --fz: .85" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b></span><span class="hut__sign">2D and 3D animations</span></li>
+                <li class="hut" style="--sx: 50%; --sy: 11%; --sr: -2deg; --sink: 0.02"><img src="hut-7.webp" width="880" height="880" alt="" loading="lazy" decoding="async"><span class="hut__fire" style="--fx: 69%; --fy: 74%; --fz: .9" aria-hidden="true"><i></i><i></i><i></i><b></b><b></b></span><span class="hut__sign">Hosting and care</span></li>
               </ul>
               <div class="sprite sprite--brachio" data-sprite="brachio" data-walk="4,5"><div class="anim anim--flip" data-anim="anim-brachio.webp" data-n="37" data-cols="6" data-rows="7" data-fps="12" style="--ar: 450 / 310"></div></div>
               <div class="sprite sprite--trike anim" data-sprite="trike" data-anim="anim-trike.webp" data-n="29" data-cols="6" data-rows="5" data-fps="24" style="--ar: 420 / 297"></div>
@@ -215,11 +217,11 @@
       <h2 class="title reveal" id="things-title">Things I do</h2>
       <ul class="things__grid">
         <li class="service reveal" data-landing><img class="lander lander--caveman" src="land-caveman.webp" width="420" height="711" alt="" loading="lazy" decoding="async" data-lander><img src="icon-web.webp" width="360" height="360" alt="" loading="lazy" decoding="async"><h3>Websites</h3><p>Designed and built from scratch, mobile-first and quick to load. You own them outright.</p></li>
-        <li class="service reveal" style="--d: .06s"><img src="icon-copy.webp" width="360" height="360" alt="" loading="lazy" decoding="async"><h3>Copywriting</h3><p>Words that turn visitors into enquiries, written in English, Malay or Mandarin.</p></li>
+        <li class="service reveal" style="--d: .06s"><img src="icon-maps.webp" width="360" height="360" alt="" loading="lazy" decoding="async"><h3>Google Business Profile</h3><p>Your listing on Google Maps set up with photos, opening hours and reviews, so nearby customers can find you and get in touch.</p></li>
         <li class="service reveal" style="--d: .12s"><img src="icon-social.webp" width="360" height="360" alt="" loading="lazy" decoding="async"><h3>Social media marketing</h3><p>A monthly plan for Instagram, Facebook and TikTok, posted consistently in the language your customers speak.</p></li>
         <li class="service reveal" style="--d: .18s" data-landing><img class="lander lander--dino" src="land-dino.webp" width="420" height="556" alt="" loading="lazy" decoding="async" data-lander><img src="icon-chat.webp" width="360" height="360" alt="" loading="lazy" decoding="async"><h3>AI WhatsApp chatbots</h3><p>An assistant that answers common questions at any hour, shares your prices and opening times, and passes the chat to you when a person is needed.</p></li>
         <li class="service reveal"><img src="icon-photo.webp" width="360" height="360" alt="" loading="lazy" decoding="async"><h3>Reels and video</h3><p>Short videos and post designs that show your business at its best.</p></li>
-        <li class="service reveal" style="--d: .06s"><img src="icon-maps.webp" width="360" height="360" alt="" loading="lazy" decoding="async"><h3>Google Maps</h3><p>Google Business Profile, Maps and reviews set up so nearby customers can find you.</p></li>
+        <li class="service service--anim reveal" style="--d: .06s" data-rex-card><img src="icon-anim.webp" width="360" height="360" alt="" loading="lazy" decoding="async"><h3>2D and 3D animations</h3><p>Characters, logos and products that move, in 2D or 3D, for your website, reels and ads.</p></li>
         <li class="service reveal" style="--d: .12s"><img src="icon-care.webp" width="360" height="360" alt="" loading="lazy" decoding="async"><h3>Hosting and care</h3><p>Domain, hosting and every update after launch. New prices or photos? Just WhatsApp me.</p></li>
         <li class="service service--cta reveal" style="--d: .18s"><a href="#helper"><span class="small-caps">Not sure where to start?</span><span class="service__go">Four short questions</span></a></li>
       </ul>

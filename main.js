@@ -1291,6 +1291,350 @@
     });
   }
 
+  /* ---------- CAVE ART: "2D and 3D animations", a cave drawing that comes alive ---------- */
+  // In the "2D and 3D animations" home the cave artist draws a T-rex on the wall, line by line. The drawing glows,
+  // then its sparks peel off from the tail to the head, dive through the campfire and rise to build the same T-rex in
+  // 3D above the fire: about 2,600 embers that turn by themselves, look towards the mouse and can be dragged round.
+  // A tap makes it roar. The meteorite then scatters it with everything else. The same T-rex, smaller, is the
+  // picture on the "2D and 3D animations" card in "Things I do".
+  // The shape is rex-points.json: points spread evenly over a 3D model made with Higgsfield (SAM 3D, from a generated
+  // picture of a T-rex), plus the model's outline seen from the side, which is the drawing on the wall. It loads only
+  // when the village comes near. Everything is drawn on a plain 2D canvas, so no 3D library is needed.
+  const REX = {
+    url: "rex-points.json",
+    // places in hut-anim.webp, as fractions of the picture
+    stick: [0.386, 0.34],      // the glowing tip of the artist's charcoal
+    sketch: [0.63, 0.3, 0.2],  // the drawing on the wall: centre x, centre y, half its length
+    fire: [0.7, 0.67],         // the heart of the campfire
+    model: [0.64, 0.465, 0.25],// the 3D T-rex above the fire: centre x, centre y, half its length
+    spin: 0.45,                // how fast it turns once built (radians a second)
+    // the story, as parts of the way through (0 to 1): drawn by .4, glowing by .5, sparks leave from .46 (tail
+    // first, head last over .3) and each takes .2 to fly; at .97 the T-rex is whole
+    draw: 0.4, ignite: 0.5, lift: 0.46, spread: 0.3, fly: 0.2, built: 0.97
+  };
+  let rexWaiting = null;
+  const loadRex = () => rexWaiting || (rexWaiting = fetch(REX.url)
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((j) => {
+      // each point: x (tail -1 to head 1), y (down) and z (across) as 16-bit numbers, then its surface direction
+      const bytes = Uint8Array.from(atob(j.pts), (c) => c.charCodeAt(0)), dv = new DataView(bytes.buffer);
+      const P = new Float32Array(j.n * 3), N = new Float32Array(j.n * 3);
+      for (let i = 0; i < j.n; i++) for (let k = 0; k < 3; k++) {
+        P[i * 3 + k] = dv.getInt16(i * 9 + k * 2, true) / 16000;
+        N[i * 3 + k] = dv.getInt8(i * 9 + 6 + k) / 127;
+      }
+      return { n: j.n, P, N, outline: j.outline };
+    }));
+  // every other point, for phones and the small card
+  const thinRex = (D) => {
+    const n = Math.ceil(D.n / 2), P = new Float32Array(n * 3), N = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { P[i * 3 + k] = D.P[i * 6 + k]; N[i * 3 + k] = D.N[i * 6 + k]; }
+    return { n, P, N, outline: D.outline };
+  };
+  // poses the T-rex at time t (its tail swings, it breathes, nods, and lifts its head and drops its jaw to roar),
+  // turns it, and projects it: out gets screen x, y, a size for nearness and the firelight on it, four numbers a point
+  const poseRex = (D, out, o) => {
+    const P = D.P, N = D.N, cy = Math.cos(o.yaw), sy = Math.sin(o.yaw), cp = Math.cos(o.pitch), sp = Math.sin(o.pitch);
+    const t = o.t, breathe = 1 + Math.sin(t * 1.4) * 0.008, nod = Math.sin(t * 1.4 + 0.6) * 0.015 - o.roar * 0.07;
+    const hx = 0.8 + o.roar * 0.02, hy = -0.3 + nod, jaw = o.roar * 0.45, F = 3.4;
+    for (let i = 0; i < D.n; i++) {
+      const y0 = P[i * 3 + 1];
+      let x = P[i * 3], y = y0 * breathe, z = P[i * 3 + 2];
+      if (x < -0.22) {
+        const w = Math.pow(Math.min(1, (-0.22 - x) / 0.77), 1.5), ph = t * 1.7 + x * 2.4;
+        z += Math.sin(ph) * 0.16 * w; y += Math.sin(ph + 1.2) * 0.025 * w;
+      } else if (x > 0.35) {
+        const w = Math.min(1, (x - 0.35) / 0.35);
+        y += nod * w; x += o.roar * 0.02 * w;
+        if (jaw && x > 0.76 && y0 > -0.31 && y0 < -0.1) { // the lower jaw turns down around its hinge
+          const a = jaw * Math.min(1, (x - 0.76) / 0.06), ca = Math.cos(a), sa = Math.sin(a), dx = x - hx, dy = y - hy;
+          x = hx + dx * ca - dy * sa; y = hy + dx * sa + dy * ca;
+        }
+      }
+      const X = x * cy + z * sy, Z = -x * sy + z * cy, Y = y * cp - Z * sp, Z2 = y * sp + Z * cp, k = F / (F + Z2);
+      const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
+      const nX = nx * cy + nz * sy, nZ = -nx * sy + nz * cy, nY = ny * cp - nZ * sp, nZ2 = ny * sp + nZ * cp;
+      // lit from the fire below and in front, with a glowing rim where the surface turns away
+      const lit = Math.max(0, nX * 0.25 + nY * 0.7 - nZ2 * 0.66), rim = 1 - Math.abs(nZ2);
+      out[i * 4] = o.cx + X * k * o.s;
+      out[i * 4 + 1] = o.cy + Y * k * o.s;
+      out[i * 4 + 2] = k;
+      out[i * 4 + 3] = (0.16 + 0.52 * lit + 0.46 * rim * rim) * (0.72 + 0.38 * clamp(0.5 - Z2, 0, 1));
+    }
+  };
+  // draws the points as embers, brightest on top (in six colours, so the canvas fills six shapes, not thousands);
+  // a point with no size is skipped
+  const EMBERS = ["150,38,16", "205,66,26", "240,104,48", "255,146,72", "255,192,118", "255,236,200"];
+  const paintEmbers = (ctx, out, n, size, alpha) => {
+    ctx.globalCompositeOperation = "lighter";
+    for (let b = 0; b < 6; b++) {
+      ctx.fillStyle = "rgba(" + EMBERS[b] + "," + alpha.toFixed(3) + ")";
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const k = out[i * 4 + 2];
+        if (!k) continue;
+        const l = out[i * 4 + 3];
+        if ((l < 0.3 ? 0 : l < 0.45 ? 1 : l < 0.6 ? 2 : l < 0.75 ? 3 : l < 0.92 ? 4 : 5) !== b) continue;
+        const s = size * k * (0.75 + 0.45 * l);
+        ctx.rect(out[i * 4] - s / 2, out[i * 4 + 1] - s / 2, s, s);
+      }
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation = "source-over";
+  };
+  const glowAt = (ctx, x, y, r, rgb, a) => {
+    if (a <= 0.003) return;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(" + rgb + "," + a.toFixed(3) + ")");
+    g.addColorStop(1, "rgba(" + rgb + ",0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  // a roar lasts 1.5 seconds: the jaw opens wide and shuts again
+  const roarOf = (t, at) => { const k = (t - at) / 1.5; return k > 0 && k < 1 ? Math.pow(Math.sin(Math.PI * k), 0.7) : 0; };
+
+  // the home in the village; the village (below) tells it where it is with place() and scroll()
+  const caveArt = (() => {
+    const hut = $("[data-cave-art]");
+    if (!hut || !window.fetch || !window.atob) return null;
+    const cv = el("canvas", { class: "cave-art", "aria-hidden": "true" });
+    const ctx = cv.getContext && cv.getContext("2d");
+    if (!ctx) return null;
+    hut.appendChild(cv);
+    const few = saveData || window.matchMedia("(max-width: 640px)").matches;
+    let D = null, out = null, ord = null, jit = null, wall = null, line = null, start = 0;
+    let W = 0, H = 0, unit = 0, visible = false, raf = 0, last = 0, clock = 0;
+    let pTime = reduceMotion ? 1 : 0, pScroll = reduceMotion ? 1 : 0, q = 0, over = false, f = 2;
+    let spin = 0, user = reduceMotion ? 0.6 : 0, vel = 0, builtAt = -1, roarAt = -99, nextRoar = 0, place = null, drag = null;
+    const look = [0, 0], lookTo = [0, 0], dust = [];
+    // a place in the picture (fractions) to a canvas pixel: the canvas reaches 12% past the picture on every side
+    const px = (u) => (u + 0.12) / 1.24 * W, py = (v) => (v + 0.12) / 1.24 * H;
+
+    const fit = () => {
+      if (!D || !W) return;
+      const sk = REX.sketch, s = sk[2] * unit;
+      // the drawing's outline on the wall, starting from the point nearest the charcoal
+      line = D.outline.map((p) => [px(sk[0]) + p[0] * s, py(sk[1]) + p[1] * s]);
+      const sx = px(REX.stick[0]), sy = py(REX.stick[1]);
+      let best = 1e9;
+      line.forEach((p, i) => { const d = (p[0] - sx) * (p[0] - sx) + (p[1] - sy) * (p[1] - sy); if (d < best) { best = d; start = i; } });
+      // where each spark starts on the wall: its own point of the T-rex seen from the side
+      for (let i = 0; i < D.n; i++) { wall[i * 2] = px(sk[0]) + D.P[i * 3] * s; wall[i * 2 + 1] = py(sk[1]) + D.P[i * 3 + 1] * s; }
+    };
+    const resize = () => {
+      const w = cv.clientWidth, h = cv.clientHeight;
+      if (!w || !h) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = cv.width = Math.round(w * dpr); H = cv.height = Math.round(h * dpr);
+      unit = W / 1.24;
+      fit();
+      paint(0);
+    };
+    const prepare = (d) => {
+      D = few ? thinRex(d) : d;
+      out = new Float32Array(D.n * 4); wall = new Float32Array(D.n * 2);
+      ord = new Float32Array(D.n); jit = new Float32Array(D.n * 4);
+      const R = seeded(41);
+      for (let i = 0; i < D.n; i++) {
+        ord[i] = clamp((D.P[i * 3] + 1) / 2 + (R() - 0.5) * 0.06, 0, 1); // the tail leaves first, the head last
+        jit[i * 4] = (R() - 0.5) * 0.07; jit[i * 4 + 1] = (R() - 0.5) * 0.03;  // where in the fire it passes
+        jit[i * 4 + 2] = R() * Math.PI * 2; jit[i * 4 + 3] = 0.4 + R();        // its swirl, and its push when struck
+      }
+      fit();
+      paint(0);
+      wake();
+    };
+
+    // a spark on its way: down from the wall into the fire, then swirling up to its place on the 3D T-rex
+    const flight = (i, u, tx, ty, o) => {
+      const wx = wall[i * 2], wy = wall[i * 2 + 1];
+      const fx = px(REX.fire[0] + jit[i * 4]), fy = py(REX.fire[1] + jit[i * 4 + 1]);
+      if (u < 0.38) {
+        const a = (u / 0.38) * (u / 0.38), bow = Math.sin(Math.PI * a) * unit * 0.05;
+        o[0] = lerp(wx, fx, a) + bow; o[1] = lerp(wy, fy, a);
+      } else {
+        const b = easeOut((u - 0.38) / 0.62), sw = Math.sin(b * 6.3 + jit[i * 4 + 2]) * (1 - b) * unit * 0.04;
+        o[0] = lerp(fx, tx, b) + sw; o[1] = lerp(fy, ty, b);
+      }
+    };
+    const tmp = [0, 0], tmp2 = [0, 0];
+
+    const paint = (dt) => {
+      if (!W) return;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      if (!D || over) return;
+      const P = Math.max(pTime, pScroll), t = clock, M = line.length;
+      const flicker = 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3 + 1);
+
+      // 1. the drawing on the wall: a chalk line that is drawn, glows like embers, then fades as its sparks leave
+      const d = clamp(P / REX.draw, 0, 1), drawn = d * d * (3 - 2 * d);
+      const glow = clamp((P - REX.draw) / (REX.ignite - REX.draw), 0, 1);
+      const fade = 1 - 0.86 * clamp((P - REX.lift) / (REX.spread + REX.fly * 0.6), 0, 1);
+      if (drawn > 0) {
+        const upto = drawn * M, whole = Math.floor(upto);
+        ctx.beginPath();
+        ctx.moveTo(line[start][0], line[start][1]);
+        for (let j = 1; j <= Math.min(whole, M); j++) { const p = line[(start + j) % M]; ctx.lineTo(p[0], p[1]); }
+        let hx = line[(start + whole) % M][0], hy = line[(start + whole) % M][1];
+        if (whole < M) {
+          const a = line[(start + whole) % M], b = line[(start + whole + 1) % M], fr = upto - whole;
+          hx = lerp(a[0], b[0], fr); hy = lerp(a[1], b[1], fr);
+          ctx.lineTo(hx, hy);
+        }
+        if (glow > 0) { ctx.fillStyle = "rgba(255,116,52," + (0.16 * glow * fade).toFixed(3) + ")"; ctx.fill(); }
+        ctx.lineJoin = ctx.lineCap = "round";
+        ctx.strokeStyle = "rgba(255,120,60," + (0.2 * fade).toFixed(3) + ")";
+        ctx.lineWidth = unit * 0.009;
+        ctx.stroke();
+        const r = Math.round(lerp(244, 255, glow)), g = Math.round(lerp(232, 150, glow)), bl = Math.round(lerp(212, 82, glow));
+        ctx.strokeStyle = "rgba(" + r + "," + g + "," + bl + "," + (0.92 * fade).toFixed(3) + ")";
+        ctx.lineWidth = unit * 0.0034;
+        ctx.stroke();
+        if (drawn < 1) {
+          // the charcoal's glow reaching the line, and the hot tip of the line
+          const sx = px(REX.stick[0]), sy = py(REX.stick[1]), beam = ctx.createLinearGradient(sx, sy, hx, hy);
+          beam.addColorStop(0, "rgba(255,220,170,.32)"); beam.addColorStop(1, "rgba(255,220,170,0)");
+          ctx.strokeStyle = beam; ctx.lineWidth = unit * 0.004;
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(hx, hy); ctx.stroke();
+          glowAt(ctx, hx, hy, unit * 0.03, "255,236,200", 0.95);
+          if (dt) for (let k = 0; k < 2; k++) dust.push({ x: hx, y: hy, vx: (Math.random() - 0.5) * unit * 0.12, vy: -Math.random() * unit * 0.08, age: 0, life: 0.45 + Math.random() * 0.4 });
+        }
+      }
+      // charcoal dust falling from the line as it is drawn
+      if (dust.length) {
+        ctx.fillStyle = "rgba(255,214,160,.85)";
+        ctx.beginPath();
+        for (let k = dust.length - 1; k >= 0; k--) {
+          const s = dust[k];
+          s.age += dt; s.vy += unit * 0.5 * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+          if (s.age > s.life) { dust.splice(k, 1); continue; }
+          const z = unit * 0.006 * (1 - s.age / s.life);
+          ctx.rect(s.x - z / 2, s.y - z / 2, z, z);
+        }
+        ctx.fill();
+      }
+
+      // 2. the fire flares while the sparks pass through it
+      const flare = clamp(1 - Math.abs(P - 0.66) / 0.22, 0, 1);
+      ctx.globalCompositeOperation = "lighter";
+      glowAt(ctx, px(REX.fire[0]), py(REX.fire[1]), unit * 0.2, "255,150,70", 0.5 * flare * flicker);
+      ctx.globalCompositeOperation = "source-over";
+      if (P <= REX.lift) return;
+
+      // 3. the 3D T-rex: side on while it is built (so it matches the drawing), then turning
+      const roar = roarOf(t, roarAt), mc = REX.model;
+      poseRex(D, out, { cx: px(mc[0]), cy: py(mc[1]), s: mc[2] * unit, yaw: spin + user + look[0] * 0.7, pitch: 0.1 + look[1] * 0.22, t, roar });
+      const blast = easeOut(q), fall = q * q * H * 0.9;
+      let done = 0;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = "rgba(255,212,150," + (0.9 * (1 - q)).toFixed(3) + ")";
+      ctx.lineWidth = unit * 0.0035;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      for (let i = 0; i < D.n; i++) {
+        const u = clamp((P - (REX.lift + ord[i] * REX.spread)) / REX.fly, 0, 1);
+        const tx = out[i * 4], ty = out[i * 4 + 1];
+        if (u >= 1) {
+          done++;
+          if (q > 0) { // struck by the meteorite: every ember flies off and falls
+            const a = jit[i * 4 + 2], push = blast * unit * 0.5 * jit[i * 4 + 3];
+            out[i * 4] = tx + Math.cos(a) * push; out[i * 4 + 1] = ty + Math.sin(a) * push * 0.6 - push * 0.4 + fall;
+          }
+          continue;
+        }
+        out[i * 4 + 2] = 0; // not built yet: drawn below as a flying spark, or still on the wall
+        if (u <= 0) continue;
+        flight(i, u, tx, ty, tmp);
+        flight(i, Math.max(0, u - 0.06), tx, ty, tmp2);
+        ctx.moveTo(tmp2[0], tmp2[1]); ctx.lineTo(tmp[0], tmp[1]);
+      }
+      ctx.stroke();
+      const built = done / D.n;
+      glowAt(ctx, px(mc[0]), py(mc[1]), unit * 0.3, "255,110,50", (0.16 + 0.12 * roar) * built * (1 - q) * flicker);
+      ctx.globalCompositeOperation = "source-over";
+      paintEmbers(ctx, out, D.n, unit * (few ? 0.0075 : 0.0058), 1 - q);
+    };
+
+    const frame = (now) => {
+      raf = 0;
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+      last = now; clock += dt;
+      if (f < 1) pTime = Math.min(1, pTime + dt / 4.6);
+      const P = Math.max(pTime, pScroll);
+      if (P >= REX.built && q === 0) {
+        if (builtAt < 0) { builtAt = clock; roarAt = clock + 0.3; nextRoar = clock + 8; }
+        spin += dt * REX.spin * Math.min(1, (clock - builtAt) / 1.2);
+        if (clock > nextRoar) { roarAt = clock; nextRoar = clock + 7 + Math.random() * 4; }
+      }
+      if (!drag) { user += vel * dt; vel *= Math.pow(0.05, dt); }
+      const k = 1 - Math.exp(-dt * 4);
+      look[0] += (lookTo[0] - look[0]) * k; look[1] += (lookTo[1] - look[1]) * k;
+      paint(dt);
+      if (visible && !over && !document.hidden) raf = requestAnimationFrame(frame); else last = 0;
+    };
+    const wake = () => { if (!raf && D && visible && !over && !reduceMotion) raf = requestAnimationFrame(frame); };
+
+    if ("ResizeObserver" in window) new ResizeObserver(resize).observe(cv); else { window.addEventListener("resize", resize); resize(); }
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver((en) => { visible = en[en.length - 1].isIntersecting; wake(); }).observe(cv);
+      // load the shape once the village is near
+      const near = new IntersectionObserver((en) => {
+        if (!en.some((e) => e.isIntersecting)) return;
+        near.disconnect();
+        loadRex().then(prepare).catch(() => {});
+      }, { rootMargin: "150% 0px" });
+      near.observe(hut.closest("section") || hut);
+    } else { visible = true; loadRex().then(prepare).catch(() => {}); }
+    document.addEventListener("visibilitychange", wake);
+
+    // the T-rex looks towards the mouse; dragging sideways turns it (and it keeps turning a little after you let go)
+    if (finePointer && !reduceMotion) {
+      window.addEventListener("pointermove", (e) => {
+        if (!place || drag) return;
+        lookTo[0] = clamp((e.clientX - place.x) / (place.s * 1.6), -1, 1);
+        lookTo[1] = clamp((e.clientY - place.y) / (place.s * 1.6), -1, 1);
+      }, { passive: true });
+    }
+    cv.addEventListener("pointerdown", (e) => {
+      drag = { x: e.clientX, moved: 0, at: performance.now() }; vel = 0;
+      try { cv.setPointerCapture(e.pointerId); } catch (err) { /* not captured: the drag still works while over the canvas */ }
+    });
+    cv.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, now = performance.now();
+      drag.x = e.clientX; drag.moved += Math.abs(dx);
+      user += dx * 0.012;
+      vel = dx * 0.012 / Math.max(0.008, (now - drag.at) / 1000);
+      drag.at = now;
+      if (reduceMotion) paint(0);
+    });
+    const release = () => {
+      if (!drag) return;
+      if (drag.moved < 6 && builtAt >= 0) roarAt = clock; // a tap: it roars
+      if (performance.now() - drag.at > 80) vel = 0;       // held still before letting go: no fling
+      drag = null;
+    };
+    cv.addEventListener("pointerup", release);
+    cv.addEventListener("pointercancel", () => { drag = null; vel = 0; });
+
+    return {
+      // where the home is on screen (its middle, and its width), for looking at the mouse
+      place: (x, y, s) => { place = { x, y, s }; },
+      // frac: where the home's middle is across the screen (1 = right edge); wide: the home's width as a part of the
+      // screen; struck: how far the meteorite's crumble has gone (0 to 1); gone: the crumble is over. The story starts
+      // once the wall is on screen and the scroll alone finishes it before the meteorite lands (time also moves it on
+      // while you watch). A home well off to the right starts again from the beginning.
+      scroll: (frac, wide, struck, gone) => {
+        f = frac + wide * 0.3; // the right-hand side of the wall, where the drawing ends
+        pScroll = clamp((1 - f) / 0.3, 0, 1);
+        if (frac > 1.15 && (pTime || builtAt >= 0)) { pTime = 0; spin = 0; builtAt = -1; user = 0; vel = 0; dust.length = 0; }
+        q = struck; over = gone;
+        wake();
+      }
+    };
+  })();
+
   /* ---------- the village: caves, cave people and dinosaurs, then the meteorite ---------- */
   // The street of homes slides sideways while the dinosaurs and cave people go about their day. Then a meteorite
   // strikes and the ground, the homes, the creatures and the sentence above all crumble and fall out of the bottom
@@ -1358,6 +1702,10 @@
         const shop = huts[0] ? huts[0].getBoundingClientRect().width : 300;
         const start = W * 0.42;
         const travel = Math.max(0, start + wr.width - W * 0.98);
+        // the "2D and 3D animations" home (CAVE ART above): where its middle is in the street, and how wide it is
+        const artHut = caveArt ? $("[data-cave-art]", street) : null;
+        let art = null;
+        if (artHut) { const r = artHut.getBoundingClientRect(); art = { x: r.left + r.width / 2, y: r.top - sr.top + r.height / 2, w: r.width }; }
         // the long-necked dinosaur walks in front of two homes: data-walk="4,5" on it means from the right side of the
         // 4th home ("Reels and video") to the middle of the 5th ("WhatsApp chatbots"). It walks while that stretch of
         // street crosses the screen and stands still before and after. Its frames are mirrored, so its body is a
@@ -1461,7 +1809,7 @@
         // the debris canvas (a whole screen of pixels) only takes up memory while the street is on screen: update() sizes it
         const ddpr = Math.min(window.devicePixelRatio || 1, 2);
         if (dctx) { debris.width = debris.height = 1; debrisDrawn = false; }
-        L = { dw: Math.round(W * ddpr), dh: Math.round(H * ddpr), ddpr, W, H, shop, start, travel, walk, strike, crumble, fallFrom, landAt, ix, iy, fallers, bits, brachio, mw: meteor ? meteor.offsetWidth : 0, mh: meteor ? meteor.offsetHeight : 0 };
+        L = { dw: Math.round(W * ddpr), dh: Math.round(H * ddpr), ddpr, W, H, shop, start, travel, walk, strike, crumble, fallFrom, landAt, ix, iy, fallers, bits, brachio, art, mw: meteor ? meteor.offsetWidth : 0, mh: meteor ? meteor.offsetHeight : 0 };
       };
 
       // how far along its walk the long-necked dinosaur is (0 to 1); its legs move only while it walks, one stride
@@ -1482,7 +1830,12 @@
       const update = (y, vh) => {
         if (!L) return;
         const top = streetTop - y;
-        if (top + streetH < 0 || top > vh) { if (dctx && debris.width > 1) { debris.width = debris.height = 1; debrisDrawn = false; } return; }
+        if (top + streetH < 0 || top > vh) {
+          if (dctx && debris.width > 1) { debris.width = debris.height = 1; debrisDrawn = false; }
+          // above the village the cave drawing starts again from a blank wall; below it, it is gone with the rest
+          if (caveArt) { if (top > vh) caveArt.scroll(2, 0, 0, false); else caveArt.scroll(-1, 0, 1, true); }
+          return;
+        }
         if (dctx && debris.width !== L.dw) { debris.width = L.dw; debris.height = L.dh; dctx.setTransform(L.ddpr, 0, 0, L.ddpr, 0, 0); }
         const { W, H } = L;
         const s = clamp(-top, 0, L.landAt + L.crumble);
@@ -1493,6 +1846,12 @@
         const over = s >= L.landAt + L.crumble - 0.5;
         const sLife = Math.min(s, L.landAt), flee = easeIn(m);
         put(world, "transform", "translate3d(" + (L.start - pw * L.travel).toFixed(1) + "px,0,0)");
+        if (caveArt && L.art) {
+          // the cave drawing plays as its home slides in (finishing well before the meteorite lands), and is struck with the rest
+          const ax = L.art.x + L.start - pw * L.travel, stageTop = Math.min(Math.max(top, 0), top + streetH - H);
+          caveArt.place(ax, stageTop + L.art.y, L.art.w);
+          caveArt.scroll(ax / W, L.art.w / W, q, over);
+        }
         if (brachioAnim && L.brachio) brachioAnim.__frame = Math.floor(walked(pw) * L.brachio.steps * (+brachioAnim.dataset.n || 1));
         if (S.ptero) { // flies across the sky and escapes upwards when the meteorite comes
           const span = W * 1.5, x = W * 1.1 - ((s * 0.55) % span), y = Math.sin(s / 160) * L.shop * 0.06 - flee * H * 0.7;
@@ -1617,6 +1976,86 @@
         put(im, "transform", "translate3d(0," + dy.toFixed(1) + "px,0) rotate(" + ((1 - k) * (i % 2 ? -55 : 45)).toFixed(1) + "deg)");
       });
     });
+  }
+
+  /* ---------- the "2D and 3D animations" card: the ember T-rex from the village, as its live picture ---------- */
+  // (CAVE ART above has the shape and the drawing.) It turns slowly; hovering the card spins it faster and makes it
+  // roar, and it can be dragged round. It only draws while the card is on screen. With reduced motion it is a still
+  // three-quarter view that can still be turned by dragging.
+  const rexCard = $("[data-rex-card]");
+  if (rexCard && window.fetch && window.atob) {
+    const cv = el("canvas", { class: "rex-card", "aria-hidden": "true" });
+    const ctx = cv.getContext && cv.getContext("2d");
+    if (ctx) {
+      rexCard.appendChild(cv);
+      let D = null, out = null, W = 0, H = 0, visible = false, raf = 0, last = 0, clock = 0;
+      let yaw = 0.75, speed = 0.5, aim = 0.5, roarAt = -99, nextRoar = 4, drag = null, vel = 0;
+      const paint = () => {
+        if (!W || !D) return;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        const roar = reduceMotion ? 0 : roarOf(clock, roarAt);
+        poseRex(D, out, { cx: W * 0.5, cy: H * 0.52, s: W * 0.4, yaw, pitch: 0.18, t: clock, roar });
+        ctx.globalCompositeOperation = "lighter";
+        glowAt(ctx, W * 0.5, H * 0.52, W * 0.42, "255,110,50", 0.16 + 0.12 * roar);
+        ctx.globalCompositeOperation = "source-over";
+        paintEmbers(ctx, out, D.n, W * 0.0105, 1);
+      };
+      const frame = (now) => {
+        raf = 0;
+        const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+        last = now; clock += dt;
+        speed += (aim - speed) * (1 - Math.exp(-dt * 3));
+        if (!drag) { yaw += (speed + vel) * dt; vel *= Math.pow(0.05, dt); }
+        if (clock > nextRoar) { roarAt = clock; nextRoar = clock + 9 + Math.random() * 5; }
+        paint();
+        if (visible && !document.hidden) raf = requestAnimationFrame(frame); else last = 0;
+      };
+      const wake = () => { if (!raf && D && visible && !reduceMotion) raf = requestAnimationFrame(frame); };
+      const resize = () => {
+        const w = cv.clientWidth, h = cv.clientHeight;
+        if (!w || !h) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = cv.width = Math.round(w * dpr); H = cv.height = Math.round(h * dpr);
+        paint();
+      };
+      if ("ResizeObserver" in window) new ResizeObserver(resize).observe(cv); else { window.addEventListener("resize", resize); resize(); }
+      const start = () => loadRex().then((d) => {
+        D = thinRex(d); out = new Float32Array(D.n * 4);
+        paint(); rexCard.classList.add("is-live"); wake();
+      }).catch(() => {});
+      if ("IntersectionObserver" in window) {
+        let asked = false;
+        new IntersectionObserver((en) => {
+          visible = en[en.length - 1].isIntersecting;
+          if (visible && !asked) { asked = true; start(); }
+          wake();
+        }, { rootMargin: "200px 0px" }).observe(cv);
+      } else { visible = true; start(); }
+      document.addEventListener("visibilitychange", wake);
+      rexCard.addEventListener("pointerenter", (e) => { if (e.pointerType !== "mouse") return; aim = 2.6; if (clock - roarAt > 1.5) roarAt = clock; });
+      rexCard.addEventListener("pointerleave", () => { aim = 0.5; });
+      cv.addEventListener("pointerdown", (e) => {
+        drag = { x: e.clientX, moved: 0, at: performance.now() }; vel = 0;
+        try { cv.setPointerCapture(e.pointerId); } catch (err) { /* not captured: the drag still works while over the canvas */ }
+      });
+      cv.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x, now = performance.now();
+        drag.x = e.clientX; drag.moved += Math.abs(dx);
+        yaw += dx * 0.02;
+        vel = dx * 0.02 / Math.max(0.008, (now - drag.at) / 1000);
+        drag.at = now;
+        if (reduceMotion) paint();
+      });
+      cv.addEventListener("pointerup", () => {
+        if (!drag) return;
+        if (drag.moved < 6 && !reduceMotion) roarAt = clock; // a tap: it roars
+        if (performance.now() - drag.at > 80) vel = 0;
+        drag = null;
+      });
+      cv.addEventListener("pointercancel", () => { drag = null; vel = 0; });
+    }
   }
 
   /* ---------- how I work: the line through the four steps fills in as you scroll ---------- */
@@ -2570,6 +3009,8 @@
     const rest = new IntersectionObserver((entries) => entries.forEach((en) => en.target.classList.toggle("is-paused", !en.isIntersecting)), { rootMargin: "100px 0px" });
     // (for the contact T-rex, the window it rises through: it hangs well above the button box below it)
     $$(".hero__cue, [data-mock], .cta__peek").forEach((n) => rest.observe(n));
+    // (the village's firelight, smoke, swaying signs and running cave painting)
+    $$(".street").forEach((n) => rest.observe(n));
   }
 
   /* ---------- footer year ---------- */

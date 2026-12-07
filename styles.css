@@ -458,19 +458,68 @@ main, .footer { position: relative; z-index: 1; }
 .street:not(.is-static) .hut { translate: 0 calc(var(--shop) * var(--sink, 0)); }
 .no-js .hut { translate: none; }
 .hut img { width: 100%; }
-/* each home's service, on a stone that glows like firelight */
+/* each home's service, on a stone that glows like firelight. It hangs from its top and sways a little (the sway is
+   the transform; the place and the tilt are the separate translate and rotate, so they stay put). Long names set
+   a smaller --sf. */
 .hut__sign {
   position: absolute; left: var(--sx, 50%); top: var(--sy, 20%); z-index: 2;
-  transform: translate(-50%, -50%) rotate(var(--sr, 0deg));
+  translate: -50% -50%; rotate: var(--sr, 0deg); transform-origin: 50% 0;
   padding: .5em 1em .45em;
   border-radius: 46% 54% 42% 58% / 60% 48% 52% 40%;
   background: #1b1c22;
   box-shadow: inset 0 0 0 1px rgba(242, 239, 233, .22), 0 8px 16px -8px #000;
-  font-family: var(--display); font-size: calc(var(--shop) * .036); font-weight: 750;
+  font-family: var(--display); font-size: calc(var(--shop) * var(--sf, .036)); font-weight: 750;
   letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
   color: #ffb08f;
   text-shadow: 0 0 4px rgba(255, 106, 61, .9), 0 0 14px rgba(255, 106, 61, .5);
+  animation: sign-sway 4.8s ease-in-out infinite alternate;
 }
+.hut:nth-child(2n) .hut__sign { animation-duration: 6.1s; animation-delay: -2.3s; }
+.hut:nth-child(3n) .hut__sign { animation-duration: 5.4s; animation-delay: -4.1s; }
+@keyframes sign-sway { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
+
+/* firelight: each campfire glows and flickers on its home, throws a few embers and lets smoke curl up. Opacity and
+   transform only, so the browser runs them without repainting; they rest while the village is off screen. */
+.hut__fire { position: absolute; left: var(--fx); top: var(--fy); z-index: 1; width: calc(var(--shop) * .42 * var(--fz, 1)); aspect-ratio: 1; translate: -50% -50%; pointer-events: none; }
+.hut__fire::before, .hut__fire::after { content: ""; position: absolute; border-radius: 50%; }
+.hut__fire::before { inset: 0; background: radial-gradient(closest-side, rgba(255, 196, 128, .5), rgba(255, 106, 61, .26) 45%, rgba(255, 106, 61, 0)); animation: fire-flicker 1.9s linear infinite; }
+.hut__fire::after { inset: -60%; background: radial-gradient(closest-side, rgba(255, 106, 61, .15), rgba(255, 106, 61, 0)); animation: fire-flicker 3.3s linear infinite reverse; }
+@keyframes fire-flicker {
+  0% { opacity: .78; transform: scale(1); } 13% { opacity: .95; transform: scale(1.05); } 27% { opacity: .7; transform: scale(.97); }
+  44% { opacity: 1; transform: scale(1.08); } 58% { opacity: .82; transform: scale(1); } 71% { opacity: .93; transform: scale(1.04); }
+  86% { opacity: .74; transform: scale(.98); } 100% { opacity: .78; transform: scale(1); }
+}
+.hut__fire i { position: absolute; left: 50%; top: 52%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: #ffdcae; box-shadow: 0 0 6px 1px rgba(255, 140, 70, .9); opacity: 0; animation: ember-rise 2.6s linear infinite; }
+.hut__fire i:nth-child(2) { --ex: -.05; animation-duration: 3.3s; animation-delay: -1.2s; }
+.hut__fire i:nth-child(3) { --ex: .06; animation-duration: 2.2s; animation-delay: -1.8s; }
+@keyframes ember-rise {
+  0% { opacity: 0; transform: translate(0, 0); } 12% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(var(--shop) * var(--ex, .02)), calc(var(--shop) * -.3 * var(--fz, 1))); }
+}
+.hut__fire b { position: absolute; left: 35%; top: 30%; width: 30%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, rgba(226, 220, 210, .22), rgba(226, 220, 210, 0)); opacity: 0; animation: smoke-curl 5.6s linear infinite; }
+.hut__fire b + b { animation-delay: -2.8s; animation-duration: 6.4s; }
+@keyframes smoke-curl {
+  0% { opacity: 0; transform: translate(0, 0) scale(.6); } 20% { opacity: 1; }
+  55% { transform: translate(calc(var(--shop) * .03), calc(var(--shop) * -.2 * var(--fz, 1))) scale(1.3); }
+  100% { opacity: 0; transform: translate(calc(var(--shop) * -.02), calc(var(--shop) * -.42 * var(--fz, 1))) scale(2.1); }
+}
+
+/* the cave painting in "Reels and video" runs: four painted raptors cross the wall again and again, each flipping
+   through four drawn poses (raptor-run.webp holds them side by side). Without motion they stand where they were painted. */
+.hut__herd { position: absolute; left: 50%; top: 38.4%; width: 14.1%; aspect-ratio: 124 / 104; pointer-events: none; }
+.hut__herd i { position: absolute; inset: 0; overflow: hidden; transform: translate(calc(var(--p) * 219%), calc(var(--p) * 75%)); }
+.hut__herd b { position: absolute; left: 0; top: 0; width: 400%; height: 100%; background: url("raptor-run.webp") 0 0 / 100% 100% no-repeat; transform: translateX(calc(var(--f) * -25%)); }
+@media (prefers-reduced-motion: no-preference) {
+  .street:not(.is-static) .hut__herd i { animation: herd-run 4.6s linear infinite; animation-delay: calc(var(--p) * -4.6s); }
+  .street:not(.is-static) .hut__herd b { animation: herd-legs .5s steps(4) infinite; animation-delay: calc(var(--f) * -.125s); }
+}
+@keyframes herd-run { 0% { opacity: 0; transform: translate(-12%, -4%); } 12% { opacity: 1; } 86% { opacity: 1; } 100% { opacity: 0; transform: translate(219%, 75%); } }
+@keyframes herd-legs { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+
+/* "2D and 3D animations": the cave drawing that turns into a 3D T-rex of embers (main.js, search for CAVE ART).
+   The canvas reaches a little past the home so the T-rex has room to turn; sideways drags turn it, up and down still scrolls. */
+.cave-art { position: absolute; left: -12%; top: -12%; z-index: 1; width: 124%; max-width: none; height: 124%; touch-action: pan-y; cursor: grab; }
+.cave-art:active { cursor: grabbing; }
 /* the ground sits over the foot of every home, so they look planted in it */
 .village__ground {
   position: relative; z-index: 4;
@@ -525,6 +574,18 @@ main, .footer { position: relative; z-index: 1; }
 }
 .service:hover { box-shadow: inset 0 0 0 1px rgba(255, 106, 61, .45), 0 30px 60px -40px rgba(255, 106, 61, .5); transform: translateY(-4px); }
 .service > img:not(.lander) { width: clamp(84px, 8vw, 104px); margin-bottom: .4rem; transition: transform .8s var(--ease); }
+/* the "2D and 3D animations" card: its picture is a live 3D T-rex of embers that turns, speeds up and roars on hover
+   and can be dragged round (main.js, search for CAVE ART). The still picture underneath shows until it is drawing. */
+.service--anim { background: radial-gradient(70% 60% at 18% 12%, rgba(255, 106, 61, .14), transparent 70%), linear-gradient(180deg, rgba(242, 239, 233, .03), rgba(242, 239, 233, 0) 60%), var(--card); }
+.rex-card {
+  --ic: clamp(84px, 8vw, 104px);
+  position: absolute; z-index: 2;
+  left: calc(clamp(1.4rem, 2.4vw, 1.9rem) - var(--ic) * .3); top: calc(clamp(1.4rem, 2.4vw, 1.9rem) - var(--ic) * .3);
+  width: calc(var(--ic) * 2.2); max-width: none; height: calc(var(--ic) * 1.5);
+  touch-action: pan-y; cursor: grab;
+}
+.rex-card:active { cursor: grabbing; }
+.service--anim.is-live > img:not(.lander) { opacity: 0; }
 .service:hover > img:not(.lander) { transform: rotate(-4deg) scale(1.05); }
 .lander { --lw: clamp(92px, 9vw, 132px); position: absolute; z-index: 4; width: var(--lw); pointer-events: none; will-change: transform; }
 /* placed by the seat line in each picture, so they sit on the top edge of the card */
