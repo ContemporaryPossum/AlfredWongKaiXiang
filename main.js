@@ -1302,11 +1302,14 @@
   // when the village comes near. Everything is drawn on a plain 2D canvas, so no 3D library is needed.
   const REX = {
     url: "rex-points.json",
+    // the dark back wall of the cave in hut-anim.webp (white where it is): the 3D T-rex and its sparks show only
+    // there, so the rock rim, the artist and the flames stay in front of it and it stays inside the cave
+    mask: "cave-mask.webp",
     // places in hut-anim.webp, as fractions of the picture
     stick: [0.386, 0.34],      // the glowing tip of the artist's charcoal
     sketch: [0.63, 0.3, 0.2],  // the drawing on the wall: centre x, centre y, half its length
     fire: [0.7, 0.67],         // the heart of the campfire
-    model: [0.64, 0.465, 0.25],// the 3D T-rex above the fire: centre x, centre y, half its length
+    model: [0.655, 0.47, 0.205],// the 3D T-rex above the fire: centre x, centre y, half its length
     spin: 0.45,                // how fast it turns once built (radians a second)
     // the story, as parts of the way through (0 to 1): drawn by .4, glowing by .5, sparks leave from .46 (tail
     // first, head last over .3) and each takes .2 to fly; at .97 the T-rex is whole
@@ -1401,6 +1404,9 @@
     const ctx = cv.getContext && cv.getContext("2d");
     if (!ctx) return null;
     hut.appendChild(cv);
+    // the T-rex is drawn on its own layer first, then trimmed to the cave's back wall (REX.mask)
+    const lay = document.createElement("canvas"), lx = lay.getContext("2d"), maskPic = new Image();
+    maskPic.onload = () => paint(0);
     const few = saveData || window.matchMedia("(max-width: 640px)").matches;
     let D = null, out = null, ord = null, jit = null, wall = null, line = null, start = 0;
     let W = 0, H = 0, unit = 0, visible = false, raf = 0, last = 0, clock = 0;
@@ -1425,7 +1431,7 @@
       const w = cv.clientWidth, h = cv.clientHeight;
       if (!w || !h) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      W = cv.width = Math.round(w * dpr); H = cv.height = Math.round(h * dpr);
+      W = cv.width = lay.width = Math.round(w * dpr); H = cv.height = lay.height = Math.round(h * dpr);
       unit = W / 1.24;
       fit();
       paint(0);
@@ -1522,16 +1528,20 @@
       ctx.globalCompositeOperation = "source-over";
       if (P <= REX.lift) return;
 
-      // 3. the 3D T-rex: side on while it is built (so it matches the drawing), then turning
+      // 3. the 3D T-rex: side on while it is built (so it matches the drawing), then turning. It is drawn on its own
+      // layer and trimmed to the cave's back wall, so it stays inside the cave; once the meteorite strikes, the
+      // embers are free to fly out
       const roar = roarOf(t, roarAt), mc = REX.model;
       poseRex(D, out, { cx: px(mc[0]), cy: py(mc[1]), s: mc[2] * unit, yaw: spin + user + look[0] * 0.7, pitch: 0.1 + look[1] * 0.22, t, roar });
       const blast = easeOut(q), fall = q * q * H * 0.9;
+      const inside = q === 0 && lx && maskPic.complete && maskPic.naturalWidth > 0, c = inside ? lx : ctx;
+      if (inside) { lx.setTransform(1, 0, 0, 1, 0, 0); lx.globalCompositeOperation = "source-over"; lx.clearRect(0, 0, W, H); }
       let done = 0;
-      ctx.globalCompositeOperation = "lighter";
-      ctx.strokeStyle = "rgba(255,212,150," + (0.9 * (1 - q)).toFixed(3) + ")";
-      ctx.lineWidth = unit * 0.0035;
-      ctx.lineCap = "round";
-      ctx.beginPath();
+      c.globalCompositeOperation = "lighter";
+      c.strokeStyle = "rgba(255,212,150," + (0.9 * (1 - q)).toFixed(3) + ")";
+      c.lineWidth = unit * 0.0035;
+      c.lineCap = "round";
+      c.beginPath();
       for (let i = 0; i < D.n; i++) {
         const u = clamp((P - (REX.lift + ord[i] * REX.spread)) / REX.fly, 0, 1);
         const tx = out[i * 4], ty = out[i * 4 + 1];
@@ -1547,13 +1557,21 @@
         if (u <= 0) continue;
         flight(i, u, tx, ty, tmp);
         flight(i, Math.max(0, u - 0.06), tx, ty, tmp2);
-        ctx.moveTo(tmp2[0], tmp2[1]); ctx.lineTo(tmp[0], tmp[1]);
+        c.moveTo(tmp2[0], tmp2[1]); c.lineTo(tmp[0], tmp[1]);
       }
-      ctx.stroke();
+      c.stroke();
       const built = done / D.n;
-      glowAt(ctx, px(mc[0]), py(mc[1]), unit * 0.3, "255,110,50", (0.16 + 0.12 * roar) * built * (1 - q) * flicker);
-      ctx.globalCompositeOperation = "source-over";
-      paintEmbers(ctx, out, D.n, unit * (few ? 0.0075 : 0.0058), 1 - q);
+      glowAt(c, px(mc[0]), py(mc[1]), unit * 0.3, "255,110,50", (0.16 + 0.12 * roar) * built * (1 - q) * flicker);
+      c.globalCompositeOperation = "source-over";
+      paintEmbers(c, out, D.n, unit * (few ? 0.0075 : 0.0058), 1 - q);
+      if (inside) {
+        lx.globalCompositeOperation = "destination-in";
+        lx.drawImage(maskPic, px(0), py(0), px(1) - px(0), py(1) - py(0));
+        lx.globalCompositeOperation = "source-over";
+        ctx.globalCompositeOperation = "lighter";
+        ctx.drawImage(lay, 0, 0);
+        ctx.globalCompositeOperation = "source-over";
+      }
     };
 
     const frame = (now) => {
@@ -1582,10 +1600,11 @@
       const near = new IntersectionObserver((en) => {
         if (!en.some((e) => e.isIntersecting)) return;
         near.disconnect();
+        maskPic.src = REX.mask;
         loadRex().then(prepare).catch(() => {});
       }, { rootMargin: "150% 0px" });
       near.observe(hut.closest("section") || hut);
-    } else { visible = true; loadRex().then(prepare).catch(() => {}); }
+    } else { visible = true; maskPic.src = REX.mask; loadRex().then(prepare).catch(() => {}); }
     document.addEventListener("visibilitychange", wake);
 
     // the T-rex looks towards the mouse; dragging sideways turns it (and it keeps turning a little after you let go)
