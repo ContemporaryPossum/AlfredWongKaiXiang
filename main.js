@@ -1658,8 +1658,9 @@
   // The street of homes slides sideways while the dinosaurs and cave people go about their day. Then a meteorite
   // strikes and the ground, the homes, the creatures and the sentence above all crumble and fall out of the bottom
   // of the screen, onto "Things I do". Everything is worked out from the scroll, so it also plays backwards.
-  // How long the strike and the crumble last, in screen heights of scrolling:
-  const VILLAGE = { strike: 0.6, crumble: 1.0 };
+  // In screen heights of scrolling: hold is the pause once the street has stopped, before the meteorite appears;
+  // strike is how long it takes to fall; crumble is how long the crumbling takes after it lands.
+  const VILLAGE = { hold: 0.15, strike: 0.6, crumble: 1.0 };
   const street = $("[data-street]");
   if (street) {
     const section = street.closest(".street");
@@ -1743,9 +1744,8 @@
           }
         }
         const walk = travel * 0.85, strike = H * VILLAGE.strike, crumble = H * VILLAGE.crumble;
-        // the meteorite falls during the last stretch of the walk and hits the ground the moment the street stops
-        // sliding. Only on a screen so wide that the street hardly moves is there a short pause for it to finish falling.
-        const fallFrom = Math.max(0, walk - strike), landAt = fallFrom + strike;
+        // the street slides all the way to its last home first; after a short pause the meteorite appears, falls and lands
+        const fallFrom = walk + H * VILLAGE.hold, landAt = fallFrom + strike;
         street.style.height = Math.round(H + landAt + crumble) + "px";
         const shift = start - travel;       // where the world sits once the walk is over
         const wOff = wr.left - sr.left;     // the world's own offset inside the stage
@@ -1859,7 +1859,7 @@
         const { W, H } = L;
         const s = clamp(-top, 0, L.landAt + L.crumble);
         const pw = L.walk ? clamp(s / L.walk, 0, 1) : 1;
-        const m = clamp((s - L.fallFrom) / L.strike, 0, 1);           // the meteorite on its way, landing as the walk ends
+        const m = clamp((s - L.fallFrom) / L.strike, 0, 1);           // the meteorite on its way, once the walk is over
         const q = clamp((s - L.landAt) / L.crumble, 0, 1);            // after it lands
         // (tested on the scroll, not on q: rounding can leave q a hair under 1 at the very end)
         const over = s >= L.landAt + L.crumble - 0.5;
@@ -3021,6 +3021,23 @@
     else window.addEventListener("resize", redraw);
   }
 
+  /* ---------- SPARKS: a few embers rising from each picture in "Things I do" ---------- */
+  // Each spark is a dot with its own place, drift, speed and head start (styles.css, .service__sparks). They are
+  // CSS animations of transform and opacity only, rest while the cards are off screen, and stay hidden with reduced motion.
+  {
+    const R = seeded(7);
+    $$(".service:not(.service--cta)").forEach((card) => {
+      const box = el("span", { class: "service__sparks", "aria-hidden": "true" });
+      for (let i = 0; i < 5; i++) {
+        const s = el("i");
+        s.style.cssText = "--x:" + (12 + R() * 76).toFixed(1) + "%;--y:" + (12 + R() * 38).toFixed(1) + "%;--dx:" + ((R() - 0.5) * 34).toFixed(1) +
+          "px;--t:" + (3.4 + R() * 2.6).toFixed(2) + "s;--w:" + (-R() * 6).toFixed(2) + "s";
+        box.appendChild(s);
+      }
+      card.appendChild(box);
+    });
+  }
+
   /* ---------- decorative CSS loops rest while they are off screen ---------- */
   // An infinite CSS animation keeps the browser restyling (and, for some, laying out and repainting) every frame,
   // wherever on the page you are. These pause while their part of the page is out of view (.is-paused in styles.css).
@@ -3030,6 +3047,9 @@
     $$(".hero__cue, [data-mock], .cta__peek").forEach((n) => rest.observe(n));
     // (the village's firelight, smoke, swaying signs and running cave painting)
     $$(".street").forEach((n) => rest.observe(n));
+    // (the sparks rising from the pictures in "Things I do"; not the whole cards, whose landing caveman and
+    // triceratops follow the scroll)
+    $$(".service__sparks").forEach((n) => rest.observe(n));
   }
 
   /* ---------- footer year ---------- */

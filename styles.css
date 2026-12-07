@@ -563,35 +563,60 @@ main, .footer { position: relative; z-index: 1; }
 }
 @media (min-width: 620px) { .things__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1100px) { .things__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Every card glows like the ember T-rex: firelight behind its picture, a warm glowing edge, and a few sparks rising
+   from the scene (added by main.js, search for SPARKS). */
 .service {
+  --pad: clamp(1.4rem, 2.4vw, 1.9rem);
+  --pic: clamp(180px, 17vw, 240px); /* the width of the card's picture (5:4); larger on phones, below */
   position: relative;
   display: grid; align-content: start; gap: .8rem;
-  padding: clamp(1.4rem, 2.4vw, 1.9rem);
+  padding: var(--pad);
   border-radius: var(--radius);
-  background: linear-gradient(180deg, rgba(242, 239, 233, .03), rgba(242, 239, 233, 0) 60%), var(--card);
-  box-shadow: inset 0 0 0 1px var(--rule);
+  background:
+    radial-gradient(80% 50% at 32% 14%, rgba(255, 106, 61, .2), transparent 72%),
+    radial-gradient(120% 55% at 50% 115%, rgba(255, 150, 80, .08), transparent 70%),
+    linear-gradient(180deg, rgba(255, 170, 110, .05), rgba(255, 170, 110, 0) 55%), var(--card);
+  box-shadow: inset 0 0 0 1px rgba(255, 128, 70, .24), 0 24px 60px -44px rgba(255, 106, 61, .55);
   transition: box-shadow .4s var(--ease), transform .6s var(--ease);
 }
-.service:hover { box-shadow: inset 0 0 0 1px rgba(255, 106, 61, .45), 0 30px 60px -40px rgba(255, 106, 61, .5); transform: translateY(-4px); }
-.service > img:not(.lander) { width: clamp(84px, 8vw, 104px); margin-bottom: .4rem; transition: transform .8s var(--ease); }
+.service:hover { box-shadow: inset 0 0 0 1px rgba(255, 140, 80, .6), 0 0 0 1px rgba(255, 106, 61, .14), 0 30px 70px -34px rgba(255, 106, 61, .8); transform: translateY(-4px); }
+/* the pictures are drawn in ember light on black; "screen" drops the black so only the glow shows on the card */
+.service > img:not(.lander) { width: var(--pic); max-width: 100%; height: auto; aspect-ratio: 5 / 4; object-fit: contain; mix-blend-mode: screen; transition: transform .8s var(--ease), filter .4s var(--ease); }
+.service:hover > img:not(.lander) { transform: rotate(-2deg) scale(1.05); filter: brightness(1.18) saturate(1.1); }
+@media (max-width: 619px) { .service { --pic: min(250px, 70vw); } }
+/* sparks rising from each picture */
+.service__sparks { position: absolute; z-index: 1; left: var(--pad); top: var(--pad); width: var(--pic); max-width: calc(100% - var(--pad) * 2); aspect-ratio: 5 / 4; pointer-events: none; }
+.service__sparks i { position: absolute; left: var(--x); bottom: var(--y); width: 3px; height: 3px; border-radius: 50%; background: #ffdcae; box-shadow: 0 0 6px 1px rgba(255, 140, 70, .9); opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .service__sparks i { animation: card-spark var(--t) linear var(--w) infinite; }
+}
+@keyframes card-spark {
+  0% { opacity: 0; transform: translate(0, 0) scale(1); }
+  15% { opacity: 1; }
+  75% { opacity: .75; }
+  100% { opacity: 0; transform: translate(var(--dx), calc(var(--pic) * -.42)) scale(.35); }
+}
 /* the "2D and 3D animations" card: its picture is a live 3D T-rex of embers that turns, speeds up and roars on hover
    and can be dragged round (main.js, search for CAVE ART). The still picture underneath shows until it is drawing. */
-.service--anim { background: radial-gradient(70% 60% at 18% 12%, rgba(255, 106, 61, .14), transparent 70%), linear-gradient(180deg, rgba(242, 239, 233, .03), rgba(242, 239, 233, 0) 60%), var(--card); }
 .rex-card {
-  --ic: clamp(84px, 8vw, 104px);
   position: absolute; z-index: 2;
-  left: calc(clamp(1.4rem, 2.4vw, 1.9rem) - var(--ic) * .3); top: calc(clamp(1.4rem, 2.4vw, 1.9rem) - var(--ic) * .3);
-  width: calc(var(--ic) * 2.2); max-width: none; height: calc(var(--ic) * 1.5);
+  left: calc(var(--pad) - var(--pic) * .1); top: calc(var(--pad) - var(--pic) * .08);
+  width: calc(var(--pic) * 1.2); max-width: none; height: calc(var(--pic) * .96);
   touch-action: pan-y; cursor: grab;
 }
 .rex-card:active { cursor: grabbing; }
 .service--anim.is-live > img:not(.lander) { opacity: 0; }
-.service:hover > img:not(.lander) { transform: rotate(-4deg) scale(1.05); }
 .lander { --lw: clamp(92px, 9vw, 132px); position: absolute; z-index: 4; width: var(--lw); pointer-events: none; will-change: transform; }
 /* placed by the seat line in each picture, so they sit on the top edge of the card */
 .lander--caveman { right: 8%; top: calc(var(--lw) * -1.09); }
+/* four cards to a row leave little room beside the picture: he sits on the corner, so his legs hang above the laptop */
+@media (min-width: 1100px) { .lander--caveman { right: -8%; } }
 .lander--dino { right: 10%; top: calc(var(--lw) * -1.24); }
 .service h3 { font-family: var(--display); font-size: 1.3rem; font-weight: 650; line-height: 1.15; letter-spacing: -0.015em; }
+/* headings warm from cream to ember, like the T-rex's light */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .service h3 { justify-self: start; background: linear-gradient(95deg, #fff6ec 15%, #ffcd9f 60%, #ff9c60); -webkit-background-clip: text; background-clip: text; color: transparent; }
+}
 .service p { font-size: .98rem; line-height: 1.6; color: var(--fg-2); }
 .service--cta { padding: 0; background: radial-gradient(90% 90% at 100% 100%, rgba(255, 106, 61, .28), transparent 70%), var(--card); }
 .service--cta a { display: grid; align-content: end; gap: .8rem; height: 100%; min-height: 12rem; padding: clamp(1.4rem, 2.4vw, 1.9rem); text-decoration: none; border-radius: inherit; }
